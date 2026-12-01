@@ -336,13 +336,10 @@ impl MetadataProvider for CargoMetadataProvider {
         Ok(Some(vec![license_file.display().to_string()]))
     }
 
-    /// Returns the package summary from the Cargo.toml manifest.
-    ///
-    /// Currently always returns `None` as Cargo.toml does not have a summary
-    /// field. This could be implemented to return the description field as
-    /// a fallback.
+    /// Returns the package description, since Cargo.toml has no separate
+    /// summary field.
     fn summary(&mut self) -> Result<Option<String>, Self::Error> {
-        Ok(None)
+        self.description()
     }
 
     /// Returns the package documentation URL from the Cargo.toml manifest.
@@ -494,6 +491,10 @@ documentation.workspace = true
         assert_eq!(provider.version().unwrap().unwrap().to_string(), "1.0.0");
         assert_eq!(
             provider.description().unwrap(),
+            Some("Workspace description".to_string())
+        );
+        assert_eq!(
+            provider.summary().unwrap(),
             Some("Workspace description".to_string())
         );
         assert_eq!(provider.license().unwrap(), Some("MIT".to_string()));
