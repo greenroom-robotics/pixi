@@ -707,6 +707,22 @@ mod tests {
                 .to_string()
         );
         assert_eq!(
+            generated_recipe
+                .recipe
+                .about
+                .summary
+                .clone()
+                .unwrap()
+                .to_string(),
+            generated_recipe
+                .recipe
+                .about
+                .description
+                .clone()
+                .unwrap()
+                .to_string()
+        );
+        assert_eq!(
             *manifest
                 .clone()
                 .package
