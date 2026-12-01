@@ -3,11 +3,14 @@
 //! Implements the `MetadataProvider` trait to extract package metadata from
 //! package.xml and format names according to ROS conventions.
 
+use std::path::Path;
+
 use miette::IntoDiagnostic;
 use pixi_build_backend::generated_recipe::{GeneratedRecipe, MetadataProvider};
 use pixi_build_types::ProjectModel;
 use rattler_conda_types::Version;
 
+use crate::config::RosBackendConfig;
 use crate::package_xml::PackageXml;
 
 /// Parse a [`PackageXml`] and render a [`GeneratedRecipe`] from the given
@@ -17,6 +20,8 @@ pub fn parse_and_render(
     package_xml: PackageXml,
     distro_name: &str,
     model: ProjectModel,
+    config: &RosBackendConfig,
+    manifest_root: &Path,
     extra_input_globs: Vec<String>,
     package_mapping_files: Vec<String>,
 ) -> miette::Result<GeneratedRecipe> {
@@ -27,7 +32,8 @@ pub fn parse_and_render(
         package_mapping_files,
     };
 
-    let mut recipe = GeneratedRecipe::from_model(model, &mut provider).into_diagnostic()?;
+    let mut recipe = GeneratedRecipe::from_model(model, &mut provider, config, manifest_root)
+        .into_diagnostic()?;
     recipe.metadata_input_globs.extend(provider.input_globs());
     Ok(recipe)
 }

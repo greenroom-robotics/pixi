@@ -73,7 +73,8 @@ impl GenerateRecipe for RustGenerator {
 
         // Create the recipe
         let mut generated_recipe =
-            GeneratedRecipe::from_model(model.clone(), &mut cargo_metadata).into_diagnostic()?;
+            GeneratedRecipe::from_model(model.clone(), &mut cargo_metadata, config, &manifest_root)
+                .into_diagnostic()?;
 
         // we need to add compilers
         let requirements = &mut generated_recipe.recipe.requirements;

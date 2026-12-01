@@ -58,9 +58,13 @@ impl GenerateRecipe for MojoGenerator {
             manifest_path.clone()
         };
 
-        let mut generated_recipe =
-            GeneratedRecipe::from_model(model.clone(), &mut DefaultMetadataProvider)
-                .into_diagnostic()?;
+        let mut generated_recipe = GeneratedRecipe::from_model(
+            model.clone(),
+            &mut DefaultMetadataProvider,
+            config,
+            &manifest_root,
+        )
+        .into_diagnostic()?;
 
         let cleaned_project_name = clean_project_name(
             generated_recipe

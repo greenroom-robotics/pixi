@@ -253,9 +253,13 @@ impl GenerateRecipe for PythonGenerator {
         };
         let mut pyproject_metadata_provider = PyprojectMetadataProvider::new(&manifest_root, mode);
 
-        let mut generated_recipe =
-            GeneratedRecipe::from_model(model.clone(), &mut pyproject_metadata_provider)
-                .into_diagnostic()?;
+        let mut generated_recipe = GeneratedRecipe::from_model(
+            model.clone(),
+            &mut pyproject_metadata_provider,
+            config,
+            &manifest_root,
+        )
+        .into_diagnostic()?;
 
         let requirements = &mut generated_recipe.recipe.requirements;
 
@@ -441,8 +445,9 @@ impl GenerateRecipe for PythonGenerator {
         let pyproject_manifest_path = manifest_root.join("pyproject.toml");
         let pyproject_manifest = if pyproject_manifest_path.exists() {
             let contents = fs::read_to_string(&pyproject_manifest_path).into_diagnostic()?;
-            generated_recipe.build_input_globs =
-                vec![pyproject_manifest_path.to_string_lossy().to_string()];
+            generated_recipe
+                .build_input_globs
+                .push(pyproject_manifest_path.to_string_lossy().to_string());
             Some(toml::from_str(&contents).into_diagnostic()?)
         } else {
             None

@@ -180,8 +180,13 @@ pub async fn generate(
     {
         model_for_recipe.name = Some(format!("ros-{distro}-{name}"));
     }
-    let mut generated = GeneratedRecipe::from_model(model_for_recipe, &mut DefaultMetadataProvider)
-        .map_err(|e| miette::miette!("failed to derive recipe from model: {e:?}"))?;
+    let mut generated = GeneratedRecipe::from_model(
+        model_for_recipe,
+        &mut DefaultMetadataProvider,
+        config,
+        &manifest_root,
+    )
+    .map_err(|e| miette::miette!("failed to derive recipe from model: {e:?}"))?;
 
     let mut build_items: Vec<Item<SerializableMatchSpec>> = Vec::new();
     let mut host_items: Vec<Item<SerializableMatchSpec>> = Vec::new();

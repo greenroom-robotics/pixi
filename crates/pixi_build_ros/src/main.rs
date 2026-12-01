@@ -166,6 +166,8 @@ impl GenerateRecipe for RosGenerator {
             package_xml.clone(),
             &distro.name,
             model.clone(),
+            config,
+            &manifest_root,
             extra_input_globs.clone(),
             package_mapping_files,
         )?;

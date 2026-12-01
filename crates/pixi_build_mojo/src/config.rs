@@ -40,6 +40,10 @@ impl BackendConfig for MojoBackendConfig {
         self.debug_dir.as_deref()
     }
 
+    fn embed_readme(&self) -> bool {
+        false
+    }
+
     /// Merge this configuration with a target-specific configuration.
     /// Target-specific values override base values using the following rules:
     ///
