@@ -41,6 +41,10 @@ impl BackendConfig for RBackendConfig {
         self.debug_dir.as_deref()
     }
 
+    fn embed_readme(&self) -> bool {
+        false
+    }
+
     fn merge_with_target_config(&self, target_config: &Self) -> miette::Result<Self> {
         Ok(Self {
             extra_args: if target_config.extra_args.is_empty() {

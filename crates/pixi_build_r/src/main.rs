@@ -93,8 +93,13 @@ impl GenerateRecipe for RGenerator {
 
         let mut metadata_provider = DescriptionMetadataProvider::new(&manifest_root);
 
-        let mut generated_recipe =
-            GeneratedRecipe::from_model(model.clone(), &mut metadata_provider).into_diagnostic()?;
+        let mut generated_recipe = GeneratedRecipe::from_model(
+            model.clone(),
+            &mut metadata_provider,
+            config,
+            &manifest_root,
+        )
+        .into_diagnostic()?;
 
         let requirements = &mut generated_recipe.recipe.requirements;
 

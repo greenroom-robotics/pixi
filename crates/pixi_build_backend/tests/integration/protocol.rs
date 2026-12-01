@@ -54,6 +54,10 @@ mod imp {
             self.debug_dir.as_deref()
         }
 
+        fn embed_readme(&self) -> bool {
+            false
+        }
+
         fn merge_with_target_config(&self, _target_config: &Self) -> miette::Result<Self> {
             Ok(Self {
                 debug_dir: self.debug_dir.clone(),
@@ -124,8 +128,8 @@ mod imp {
         async fn generate_recipe(
             &self,
             model: &pixi_build_types::ProjectModel,
-            _config: &Self::Config,
-            _manifest_path: PathBuf,
+            config: &Self::Config,
+            manifest_path: PathBuf,
             _host_platform: rattler_conda_types::Subdir,
             _python_params: Option<PythonParams>,
             _variants: &HashSet<pixi_build_backend::variants::NormalizedKey>,
@@ -135,9 +139,13 @@ mod imp {
             _workspace_directory: Option<PathBuf>,
             _checkout_root: Option<PathBuf>,
         ) -> miette::Result<GeneratedRecipe<Recipe>> {
-            let mut generated =
-                GeneratedRecipe::from_model(model.clone(), &mut DefaultMetadataProvider)
-                    .into_diagnostic()?;
+            let mut generated = GeneratedRecipe::from_model(
+                model.clone(),
+                &mut DefaultMetadataProvider,
+                config,
+                &manifest_path,
+            )
+            .into_diagnostic()?;
             if model.name.as_deref() == Some("downprioritized") {
                 generated.recipe.build.variant.down_prioritize_variant =
                     Some(Value::new_concrete(2, None));

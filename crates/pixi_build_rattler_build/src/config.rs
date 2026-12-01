@@ -25,6 +25,10 @@ impl BackendConfig for RattlerBuildBackendConfig {
         self.debug_dir.as_deref()
     }
 
+    fn embed_readme(&self) -> bool {
+        false
+    }
+
     /// Merge this configuration with a target-specific configuration.
     /// Target-specific values override base values using the following rules:
     /// - extra_input_globs: Platform-specific completely replaces base
