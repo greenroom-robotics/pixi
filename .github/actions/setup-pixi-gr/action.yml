@@ -23,7 +23,7 @@ runs:
   steps:
     - shell: bash
       run: |
-        curl -fsSL "https://github.com/greenroom-robotics/pixi/releases/download/pixi-gr@${{ inputs.version }}/install.sh" | sh
+        curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors "https://github.com/greenroom-robotics/pixi/releases/download/pixi-gr@${{ inputs.version }}/install.sh" | sh
         echo "$HOME/.local/bin" >> "$GITHUB_PATH"
         # `pixi global install` writes trampolines here.
         echo "$HOME/.pixi/bin" >> "$GITHUB_PATH"
