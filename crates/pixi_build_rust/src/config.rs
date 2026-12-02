@@ -34,10 +34,6 @@ pub struct RustBackendConfig {
     /// Example: `binaries = ["rattler-build"]`
     #[serde(default)]
     pub binaries: Vec<String>,
-
-    /// Use the content of `[package].readme` as the package description.
-    #[serde(default)]
-    pub embed_readme: Option<bool>,
 }
 
 fn collect_system_env() -> IndexMap<String, String> {
@@ -64,7 +60,6 @@ impl RustBackendConfig {
             ignore_cargo_manifest: Default::default(),
             compilers: Default::default(),
             binaries: Default::default(),
-            embed_readme: Default::default(),
         }
     }
 
@@ -82,10 +77,6 @@ impl RustBackendConfig {
 impl BackendConfig for RustBackendConfig {
     fn debug_dir(&self) -> Option<&Path> {
         self.debug_dir.as_deref()
-    }
-
-    fn embed_readme(&self) -> bool {
-        self.embed_readme.unwrap_or(false)
     }
 
     /// Merge this configuration with a target-specific configuration.
@@ -124,7 +115,6 @@ impl BackendConfig for RustBackendConfig {
                 .compilers
                 .clone()
                 .or_else(|| self.compilers.clone()),
-            embed_readme: target_config.embed_readme.or(self.embed_readme),
         })
     }
 }
@@ -193,7 +183,6 @@ mod tests {
             ignore_cargo_manifest: None,
             compilers: Some(vec!["rust".to_string()]),
             binaries: vec![],
-            embed_readme: Some(true),
         };
 
         let mut target_env = indexmap::IndexMap::new();
@@ -209,7 +198,6 @@ mod tests {
             ignore_cargo_manifest: Some(true),
             compilers: Some(vec!["c".to_string(), "rust".to_string()]),
             binaries: vec![],
-            embed_readme: Some(false),
         };
 
         let merged = base_config
@@ -236,8 +224,6 @@ mod tests {
         // extra_input_globs should be completely overridden
         assert_eq!(merged.extra_input_globs, vec!["*.target".to_string()]);
 
-        assert_eq!(merged.embed_readme, Some(false));
-
         // compilers should be completely overridden by target
         assert_eq!(
             merged.compilers,
@@ -259,7 +245,6 @@ mod tests {
             ignore_cargo_manifest: None,
             compilers: Some(vec!["rust".to_string()]),
             binaries: vec![],
-            embed_readme: Some(true),
         };
 
         let empty_target_config = RustBackendConfig::new_with_clean_environment();
@@ -275,6 +260,5 @@ mod tests {
         assert_eq!(merged.extra_input_globs, vec!["*.base".to_string()]);
         assert_eq!(merged.compilers, Some(vec!["rust".to_string()]));
         assert!(merged.binaries.is_empty());
-        assert_eq!(merged.embed_readme, Some(true));
     }
 }

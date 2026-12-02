@@ -54,10 +54,6 @@ mod imp {
             self.debug_dir.as_deref()
         }
 
-        fn embed_readme(&self) -> bool {
-            false
-        }
-
         fn merge_with_target_config(&self, _target_config: &Self) -> miette::Result<Self> {
             Ok(Self {
                 debug_dir: self.debug_dir.clone(),
@@ -128,7 +124,7 @@ mod imp {
         async fn generate_recipe(
             &self,
             model: &pixi_build_types::ProjectModel,
-            config: &Self::Config,
+            _config: &Self::Config,
             manifest_path: PathBuf,
             _host_platform: rattler_conda_types::Subdir,
             _python_params: Option<PythonParams>,
@@ -142,7 +138,6 @@ mod imp {
             let mut generated = GeneratedRecipe::from_model(
                 model.clone(),
                 &mut DefaultMetadataProvider,
-                config,
                 &manifest_path,
             )
             .into_diagnostic()?;

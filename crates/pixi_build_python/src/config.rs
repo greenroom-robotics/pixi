@@ -145,9 +145,6 @@ pub struct PythonBackendConfig {
     /// Defaults to `uv`.
     #[serde(default)]
     pub installer: Option<Installer>,
-    /// Use the content of `[package].readme` as the package description.
-    #[serde(default)]
-    pub embed_readme: Option<bool>,
 }
 
 impl PythonBackendConfig {
@@ -176,10 +173,6 @@ impl PythonBackendConfig {
 impl BackendConfig for PythonBackendConfig {
     fn debug_dir(&self) -> Option<&Path> {
         self.debug_dir.as_deref()
-    }
-
-    fn embed_readme(&self) -> bool {
-        self.embed_readme.unwrap_or(false)
     }
 
     /// Merge this configuration with a target-specific configuration.
@@ -236,7 +229,6 @@ impl BackendConfig for PythonBackendConfig {
                 .installer
                 .clone()
                 .or_else(|| self.installer.clone()),
-            embed_readme: target_config.embed_readme.or(self.embed_readme),
         })
     }
 }
@@ -361,7 +353,6 @@ mod tests {
             abi3: Some(true),
             skip_pyc_compilation: SkipPycCompilation::All(true),
             installer: Some(Installer::Uv),
-            embed_readme: Some(true),
         };
 
         let mut target_env = indexmap::IndexMap::new();
@@ -381,7 +372,6 @@ mod tests {
             abi3: Some(false),
             skip_pyc_compilation: SkipPycCompilation::Globs(vec!["tests/**".to_string()]),
             installer: Some(Installer::Pip),
-            embed_readme: Some(false),
         };
 
         let merged = base_config
@@ -426,7 +416,6 @@ mod tests {
         );
         // installer should use target value
         assert_eq!(merged.installer, Some(Installer::Pip));
-        assert_eq!(merged.embed_readme, Some(false));
     }
 
     #[test]
@@ -447,7 +436,6 @@ mod tests {
             abi3: None,
             skip_pyc_compilation: SkipPycCompilation::All(true),
             installer: Some(Installer::Pip),
-            embed_readme: Some(true),
         };
 
         let empty_target_config = PythonBackendConfig::default();
@@ -465,7 +453,6 @@ mod tests {
         assert_eq!(merged.ignore_pyproject_manifest, Some(true));
         assert_eq!(merged.ignore_pypi_mapping, Some(true));
         assert_eq!(merged.installer, Some(Installer::Pip));
-        assert_eq!(merged.embed_readme, Some(true));
     }
 
     #[test]
