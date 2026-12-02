@@ -1539,7 +1539,7 @@ And to extend the basics, it can also contain the following fields:
 - `authors`: A list of authors of the package.
 - `license`: The license of the package.
 - `license-file`: The license file of the package.
-- `readme`: The README file of the package.
+- `readme`: The README file of the package. Its content becomes the package description, so it cannot be set together with `description`.
 - `homepage`: The homepage link of the package.
 - `repository`: The repository link of the package.
 - `documentation`: The documentation link of the package.

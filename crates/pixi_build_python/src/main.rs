@@ -256,7 +256,6 @@ impl GenerateRecipe for PythonGenerator {
         let mut generated_recipe = GeneratedRecipe::from_model(
             model.clone(),
             &mut pyproject_metadata_provider,
-            config,
             &manifest_root,
         )
         .into_diagnostic()?;

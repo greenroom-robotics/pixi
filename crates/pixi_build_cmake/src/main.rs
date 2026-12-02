@@ -82,7 +82,6 @@ impl GenerateRecipe for CMakeGenerator {
         let mut generated_recipe = GeneratedRecipe::from_model(
             model.clone(),
             &mut DefaultMetadataProvider,
-            config,
             &manifest_root,
         )
         .into_diagnostic()?;

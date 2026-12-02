@@ -86,9 +86,6 @@ pub struct RosBackendConfig {
     /// Deprecated: use `[package.build] build-number`, which pixi applies as a
     /// render override and which wins when both are set.
     pub build_number: Option<u64>,
-
-    /// Use the content of `[package].readme` as the package description.
-    pub embed_readme: Option<bool>,
 }
 
 impl RosBackendConfig {
@@ -122,10 +119,6 @@ impl BackendConfig for RosBackendConfig {
         self.debug_dir.as_deref()
     }
 
-    fn embed_readme(&self) -> bool {
-        self.embed_readme.unwrap_or(false)
-    }
-
     fn merge_with_target_config(&self, target_config: &Self) -> miette::Result<Self> {
         Ok(Self {
             distro: target_config.distro.clone().or_else(|| self.distro.clone()),
@@ -156,7 +149,6 @@ impl BackendConfig for RosBackendConfig {
             ignore_workspace_sources: target_config.ignore_workspace_sources
                 || self.ignore_workspace_sources,
             build_number: target_config.build_number.or(self.build_number),
-            embed_readme: target_config.embed_readme.or(self.embed_readme),
         })
     }
 }

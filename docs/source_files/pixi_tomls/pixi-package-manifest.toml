@@ -10,7 +10,6 @@ documentation = "https://docs.example.com"
 homepage = "https://example.com"
 license = "MIT"
 license-file = "LICENSE"
-readme = "README.md"
 repository = "https://github.com/user/repo"
 # --8<-- [end:extra-fields]
 

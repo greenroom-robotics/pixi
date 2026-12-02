@@ -183,7 +183,6 @@ pub async fn generate(
     let mut generated = GeneratedRecipe::from_model(
         model_for_recipe,
         &mut DefaultMetadataProvider,
-        config,
         &manifest_root,
     )
     .map_err(|e| miette::miette!("failed to derive recipe from model: {e:?}"))?;

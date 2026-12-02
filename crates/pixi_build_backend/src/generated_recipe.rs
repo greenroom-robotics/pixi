@@ -165,9 +165,6 @@ pub trait BackendConfig: DeserializeOwned + Clone {
     /// Debug dir provided by the backend config
     fn debug_dir(&self) -> Option<&Path>;
 
-    /// Whether the package description is the content of `[package].readme`.
-    fn embed_readme(&self) -> bool;
-
     /// Merge this configuration with a target-specific configuration.
     /// Target-specific values typically override base values.
     fn merge_with_target_config(&self, target_config: &Self) -> miette::Result<Self>;
@@ -201,11 +198,9 @@ pub enum GenerateRecipeError<MetadataProviderError: Diagnostic + 'static> {
     #[error(transparent)]
     #[diagnostic(transparent)]
     InvalidSelectorExpression(#[from] SelectorConversionError),
-    #[error("`embed-readme` is enabled but `[package].readme` is not set")]
-    EmbedReadmeWithoutReadme,
-    #[error("`embed-readme` is enabled but `[package].description` is also set")]
-    #[diagnostic(help("remove `description`, the readme replaces it"))]
-    EmbedReadmeWithDescription,
+    #[error("`[package].description` and `[package].readme` are both set")]
+    #[diagnostic(help("remove `description`, the readme content becomes the description"))]
+    DescriptionAndReadme,
     #[error("failed to read the package readme")]
     ReadReadme(#[source] std::io::Error),
 }
@@ -221,14 +216,12 @@ impl DescriptionSource {
     fn resolve<E: Diagnostic + 'static>(
         description: Option<String>,
         readme: Option<PathBuf>,
-        embed_readme: bool,
     ) -> Result<Self, GenerateRecipeError<E>> {
-        match (embed_readme, description, readme) {
-            (false, Some(description), _) => Ok(Self::Manifest(description)),
-            (false, None, _) => Ok(Self::Provider),
-            (true, Some(_), _) => Err(GenerateRecipeError::EmbedReadmeWithDescription),
-            (true, None, None) => Err(GenerateRecipeError::EmbedReadmeWithoutReadme),
-            (true, None, Some(readme)) => Ok(Self::Readme(readme)),
+        match (description, readme) {
+            (Some(_), Some(_)) => Err(GenerateRecipeError::DescriptionAndReadme),
+            (Some(description), None) => Ok(Self::Manifest(description)),
+            (None, Some(readme)) => Ok(Self::Readme(readme)),
+            (None, None) => Ok(Self::Provider),
         }
     }
 
@@ -313,7 +306,6 @@ impl GeneratedRecipe {
     pub fn from_model<M: MetadataProvider>(
         model: ProjectModel,
         provider: &mut M,
-        config: &impl BackendConfig,
         manifest_root: &Path,
     ) -> Result<Self, GenerateRecipeError<M::Error>> {
         // If the name is not defined in the model, we try to get it from the provider.
@@ -375,8 +367,7 @@ impl GeneratedRecipe {
             };
         }
 
-        let description_source =
-            DescriptionSource::resolve(model.description, model.readme, config.embed_readme())?;
+        let description_source = DescriptionSource::resolve(model.description, model.readme)?;
         let build_input_globs = description_source.input_globs();
         let description = description_source.into_description(provider, manifest_root)?;
 
@@ -529,46 +520,16 @@ mod tests {
 
     const README: &str = "# Example\n\nA tool that does things.\n";
 
-    #[derive(Clone, Default, serde::Deserialize)]
-    struct TestConfig {
-        embed_readme: bool,
-    }
-
-    impl BackendConfig for TestConfig {
-        fn debug_dir(&self) -> Option<&Path> {
-            None
-        }
-
-        fn embed_readme(&self) -> bool {
-            self.embed_readme
-        }
-
-        fn merge_with_target_config(&self, _target_config: &Self) -> miette::Result<Self> {
-            Ok(self.clone())
-        }
-    }
-
     fn generate(model: ProjectModel) -> Result<GeneratedRecipe, GenerateRecipeError<Infallible>> {
-        GeneratedRecipe::from_model(
-            model,
-            &mut DefaultMetadataProvider,
-            &TestConfig::default(),
-            Path::new(""),
-        )
+        GeneratedRecipe::from_model(model, &mut DefaultMetadataProvider, Path::new(""))
     }
 
     fn generate_with_readme(
         model: ProjectModel,
-        embed_readme: bool,
     ) -> Result<GeneratedRecipe, GenerateRecipeError<Infallible>> {
         let manifest_root = tempfile::tempdir().unwrap();
         fs_err::write(manifest_root.path().join("README.md"), README).unwrap();
-        GeneratedRecipe::from_model(
-            model,
-            &mut DefaultMetadataProvider,
-            &TestConfig { embed_readme },
-            manifest_root.path(),
-        )
+        GeneratedRecipe::from_model(model, &mut DefaultMetadataProvider, manifest_root.path())
     }
 
     fn description(generated: GeneratedRecipe) -> Option<String> {
@@ -590,39 +551,33 @@ mod tests {
     }
 
     #[test]
-    fn embed_readme_uses_readme_content_as_description() {
-        let generated = generate_with_readme(model_with(None, Some("README.md")), true).unwrap();
+    fn readme_content_becomes_description() {
+        let generated = generate_with_readme(model_with(None, Some("README.md"))).unwrap();
         assert_eq!(generated.build_input_globs, vec!["README.md".to_string()]);
         assert_eq!(description(generated).as_deref(), Some(README));
     }
 
     #[test]
-    fn embed_readme_without_readme_is_an_error() {
-        let generated = generate_with_readme(model_with(None, None), true);
+    fn description_and_readme_together_is_an_error() {
+        let generated = generate_with_readme(model_with(Some("A tool"), Some("README.md")));
         assert!(matches!(
             generated,
-            Err(GenerateRecipeError::EmbedReadmeWithoutReadme)
+            Err(GenerateRecipeError::DescriptionAndReadme)
         ));
     }
 
     #[test]
-    fn embed_readme_with_description_is_an_error() {
-        let generated = generate_with_readme(model_with(Some("A tool"), Some("README.md")), true);
-        assert!(matches!(
-            generated,
-            Err(GenerateRecipeError::EmbedReadmeWithDescription)
-        ));
+    fn manifest_description_without_readme_is_kept() {
+        let generated = generate_with_readme(model_with(Some("A tool"), None)).unwrap();
+        assert!(generated.build_input_globs.is_empty());
+        assert_eq!(description(generated).as_deref(), Some("A tool"));
     }
 
     #[test]
-    fn embed_readme_off_keeps_manifest_description() {
-        let with_description =
-            generate_with_readme(model_with(Some("A tool"), Some("README.md")), false).unwrap();
-        let without_description =
-            generate_with_readme(model_with(None, Some("README.md")), false).unwrap();
-        assert!(without_description.build_input_globs.is_empty());
-        assert_eq!(description(with_description).as_deref(), Some("A tool"));
-        assert_eq!(description(without_description), None);
+    fn no_description_and_no_readme_falls_back_to_provider() {
+        let generated = generate_with_readme(model_with(None, None)).unwrap();
+        assert!(generated.build_input_globs.is_empty());
+        assert_eq!(description(generated), None);
     }
 
     fn extras_with_gtest()
