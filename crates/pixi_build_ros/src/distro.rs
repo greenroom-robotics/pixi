@@ -4,14 +4,11 @@
 //! selects the distro mutex package, the `ROS_VERSION` build environment
 //! variable, and whether `ros_workspace` is added as a build dependency.
 
+/// The `<major>.<minor>` distro-mutex version each distro pins by default.
+/// Mutex versions overlap across distros, so a version alone never names one.
+const MUTEX_VERSIONS: &[(&str, &str)] = &[("kilted", "0.18"), ("lyrical", "0.22")];
 const DEFAULT_MUTEX_VERSION: &str = "0.17";
 pub const MUTEX_VERSION_ENV: &str = "GR_ROS_DISTRO_MUTEX";
-
-/// The `<major>.<minor>` distro-mutex version pinned into host and run:
-/// `GR_ROS_DISTRO_MUTEX` when set, else this release's default.
-pub fn ros_distro_mutex_version() -> String {
-    std::env::var(MUTEX_VERSION_ENV).unwrap_or_else(|_| DEFAULT_MUTEX_VERSION.to_string())
-}
 
 /// The ROS 1 distributions.
 ///
@@ -87,6 +84,41 @@ impl Distro {
         let version = RosVersion::for_distro(&name);
         Self { name, version }
     }
+
+    /// The `<major>.<minor>` distro-mutex version pinned into host and run:
+    /// `GR_ROS_DISTRO_MUTEX` when set, else this distro's entry in `MUTEX_VERSIONS`.
+    pub fn mutex_version(&self) -> String {
+        std::env::var(MUTEX_VERSION_ENV).unwrap_or_else(|_| {
+            MUTEX_VERSIONS
+                .iter()
+                .find(|(name, _)| *name == self.name)
+                .map_or(DEFAULT_MUTEX_VERSION, |(_, version)| version)
+                .to_string()
+        })
+    }
+
+    /// The mutex requirement that pins a build to this distro. The distro is
+    /// carried by the mutex build string, `<distro>_<n>`.
+    pub fn mutex_spec(&self) -> String {
+        format!(
+            "{} {}.* {}_*",
+            self.version.mutex_package_name(),
+            self.mutex_version(),
+            self.name
+        )
+    }
+
+    /// The build-string template `<distro>_h<hash>_<build_number>`, so each
+    /// distro's build of one package version gets its own filename.
+    pub fn build_string_template(&self) -> String {
+        format!("{}_h${{{{ hash }}}}_${{{{ build_number }}}}", self.name)
+    }
+}
+
+impl std::fmt::Display for Distro {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.name)
+    }
 }
 
 #[cfg(test)]
@@ -140,6 +172,26 @@ mod tests {
     fn test_mutex_package_name() {
         assert_eq!(RosVersion::Ros1.mutex_package_name(), "ros-distro-mutex");
         assert_eq!(RosVersion::Ros2.mutex_package_name(), "ros2-distro-mutex");
+    }
+
+    #[test]
+    fn test_mutex_spec_selects_the_distro_by_build_string() {
+        assert_eq!(
+            Distro::new("kilted").mutex_spec(),
+            "ros2-distro-mutex 0.18.* kilted_*"
+        );
+        assert_eq!(
+            Distro::new("lyrical").mutex_spec(),
+            "ros2-distro-mutex 0.22.* lyrical_*"
+        );
+    }
+
+    #[test]
+    fn test_build_string_template_leads_with_the_distro() {
+        assert_eq!(
+            Distro::new("lyrical").build_string_template(),
+            "lyrical_h${{ hash }}_${{ build_number }}"
+        );
     }
 
     #[test]

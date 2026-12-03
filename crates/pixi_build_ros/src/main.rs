@@ -346,7 +346,7 @@ impl GenerateRecipe for RosGenerator {
         let mutex_spec = format!(
             "{} {}.*",
             distro.version.mutex_package_name(),
-            crate::distro::ros_distro_mutex_version()
+            distro.mutex_version()
         );
         host_items.push(Item::Value(Value::new_concrete(
             SerializableMatchSpec::from(mutex_spec.as_str()),
@@ -1431,7 +1431,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert!(host_specs.iter().any(|s| s == "ros-kilted-ros-workspace"));
+        assert!(host_specs.iter().any(|s| s == "ros2-ros-workspace"));
     }
 
     #[tokio::test]

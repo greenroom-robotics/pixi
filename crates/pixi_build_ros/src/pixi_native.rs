@@ -21,6 +21,7 @@ use thiserror::Error;
 
 use crate::build_script::{BuildScriptError, render_build_script};
 use crate::config::{RosBackendConfig, RosBuildType, extract_distro_from_channels_list};
+use crate::distro::Distro;
 
 #[derive(Debug, Error, Diagnostic)]
 pub enum PixiNativeError {
@@ -145,7 +146,7 @@ pub async fn generate(
     _host_platform: Subdir,
     channels: Vec<ChannelUrl>,
 ) -> miette::Result<GeneratedRecipe> {
-    let distro = resolve_distro(config, &channels, model)?;
+    let distro = Distro::new(resolve_distro(config, &channels, model)?);
 
     let build_type = config
         .build_type
@@ -277,19 +278,16 @@ pub async fn generate(
     }
 
     // Standard host deps.
-    for dep in ["python", "numpy", "pip", "pkg-config"] {
+    for dep in ["python", "numpy", "pip", "pkg-config", "setuptools"] {
         host_items.push(spec(dep));
     }
 
     // ROS-specific injection: distro mutex (host + run) and ros-workspace (host + run).
-    let mutex = format!(
-        "ros2-distro-mutex {}.*",
-        crate::distro::ros_distro_mutex_version()
-    );
+    let mutex = distro.mutex_spec();
     host_items.push(spec(&mutex));
     run_items.push(spec(&mutex));
-    host_items.push(spec(&format!("ros-{distro}-ros-workspace")));
-    run_items.push(spec(&format!("ros-{distro}-ros-workspace")));
+    host_items.push(spec("ros2-ros-workspace"));
+    run_items.push(spec("ros2-ros-workspace"));
 
     let req = &mut generated.recipe.requirements;
     req.build.extend(build_items);
@@ -313,13 +311,13 @@ pub async fn generate(
         Ok(content) => override_package_xml_version(&content, model),
         Err(_) => synthesize_package_xml(model, build_type),
     };
-    let script_content = render_native_build_script(build_type, &distro, &manifest_root, &xml)
+    let script_content = render_native_build_script(build_type, &distro.name, &manifest_root, &xml)
         .map_err(|e| miette::miette!("failed to render build script: {e}"))?;
 
     let mut script_env: IndexMap<String, Value<String>> = IndexMap::new();
     script_env.insert(
         "ROS_DISTRO".to_string(),
-        Value::new_concrete(distro.clone(), None),
+        Value::new_concrete(distro.name.clone(), None),
     );
     script_env.insert(
         "ROS_VERSION".to_string(),
@@ -340,6 +338,10 @@ pub async fn generate(
     // `[package.build] build-number` is applied by pixi as a render-config
     // override (see `intermediate_backend.rs`) and takes precedence over this.
     config.apply_deprecated_build_number(&mut generated.recipe);
+
+    let build_string = JinjaTemplate::new(distro.build_string_template())
+        .map_err(|e| miette::miette!("invalid build string template: {e}"))?;
+    generated.recipe.build.string = Some(Value::new_template(build_string, None));
 
     if is_noarch {
         generated.recipe.build.noarch = Some(Value::new_concrete(NoArchType::python(), None));
@@ -817,10 +819,13 @@ mod tests {
         .unwrap();
 
         let (build, host, run) = host_run_concrete(&recipe.recipe);
-        assert!(host.iter().any(|s| s == "ros2-distro-mutex 0.17.*"));
-        assert!(run.iter().any(|s| s == "ros2-distro-mutex 0.17.*"));
-        assert!(host.iter().any(|s| s == "ros-kilted-ros-workspace"));
-        assert!(run.iter().any(|s| s == "ros-kilted-ros-workspace"));
+        assert!(
+            host.iter()
+                .any(|s| s == "ros2-distro-mutex 0.18.* kilted_*")
+        );
+        assert!(run.iter().any(|s| s == "ros2-distro-mutex 0.18.* kilted_*"));
+        assert!(host.iter().any(|s| s == "ros2-ros-workspace"));
+        assert!(run.iter().any(|s| s == "ros2-ros-workspace"));
         assert!(build.iter().any(|s| s == "cmake"));
         assert!(build.iter().any(|s| s == "ninja"));
     }

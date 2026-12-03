@@ -7,6 +7,7 @@ package:
   name: test-pkg
   version: 0.1.0
 build:
+  string: "kilted_h${{ hash }}_${{ build_number }}"
   script: "[script]"
   python:
     entry_points: []
@@ -53,11 +54,12 @@ requirements:
     - numpy
     - pip
     - pkg-config
-    - ros2-distro-mutex 0.17.*
-    - ros-kilted-ros-workspace
+    - setuptools
+    - ros2-distro-mutex 0.18.* kilted_*
+    - ros2-ros-workspace
   run:
     - ros-kilted-rclcpp
-    - ros2-distro-mutex 0.17.*
-    - ros-kilted-ros-workspace
+    - ros2-distro-mutex 0.18.* kilted_*
+    - ros2-ros-workspace
 about: {}
 extra: {}
