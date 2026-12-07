@@ -1428,7 +1428,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert!(host_specs.iter().any(|s| s == "ros-kilted-ros-workspace"));
+        assert!(host_specs.iter().any(|s| s == "ros2-ros-workspace"));
     }
 
     #[tokio::test]

@@ -21,7 +21,7 @@ use thiserror::Error;
 
 use crate::build_script::{BuildScriptError, render_build_script};
 use crate::config::{RosBackendConfig, RosBuildType, extract_distro_from_channels_list};
-use crate::distro::Distro;
+use crate::distro::{Ros2Distro, UnsupportedDistro};
 use crate::mutex::MutexPin;
 
 #[derive(Debug, Error, Diagnostic)]
@@ -46,30 +46,12 @@ pub enum PixiNativeError {
     ))]
     BuildTypeRequired,
 
-    #[error("invalid ROS distro name: '{distro}'")]
-    #[diagnostic(help(
-        "ROS distro names must contain only letters, digits, `-`, `_`, or `.` characters."
-    ))]
-    InvalidDistroName { distro: String },
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    UnsupportedDistro(#[from] UnsupportedDistro),
 }
 
-/// Validate a ROS distro string before it's interpolated into conda package
-/// names. Conda package names accept `[0-9a-zA-Z\-_.]`; anything else would
-/// later panic inside `SerializableMatchSpec::from`.
-fn validate_distro(distro: &str) -> Result<(), PixiNativeError> {
-    if distro.is_empty()
-        || !distro
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
-    {
-        return Err(PixiNativeError::InvalidDistroName {
-            distro: distro.to_string(),
-        });
-    }
-    Ok(())
-}
-
-/// Resolve the ROS distro string for pixi-native mode.
+/// Resolve the ROS distro for pixi-native mode.
 ///
 /// Priority: explicit config > `robostack-<distro>` channel > inference from
 /// `ros-<distro>-*` deps in the model.
@@ -77,16 +59,15 @@ pub fn resolve_distro(
     config: &RosBackendConfig,
     channels: &[ChannelUrl],
     model: &ProjectModel,
-) -> Result<String, PixiNativeError> {
-    let distro = if let Some(d) = &config.distro {
+) -> Result<Ros2Distro, PixiNativeError> {
+    let name = if let Some(d) = &config.distro {
         d.clone()
     } else if let Some(d) = extract_distro_from_channels_list(channels) {
         d
     } else {
         infer_distro_from_model(model)?
     };
-    validate_distro(&distro)?;
-    Ok(distro)
+    Ok(name.parse()?)
 }
 
 /// Walk every dep table on every target in the model. Collect the distinct
@@ -283,16 +264,19 @@ pub async fn generate(
     for dep in ["python", "numpy", "pip", "pkg-config"] {
         host_items.push(spec(dep));
     }
+    if runs_setup_py(build_type) {
+        host_items.push(spec("setuptools"));
+    }
 
     // ROS-specific injection: ros-workspace (host + run).
-    host_items.push(spec(&format!("ros-{distro}-ros-workspace")));
-    run_items.push(spec(&format!("ros-{distro}-ros-workspace")));
+    host_items.push(spec("ros2-ros-workspace"));
+    run_items.push(spec("ros2-ros-workspace"));
 
     let req = &mut generated.recipe.requirements;
     req.build.extend(build_items);
     req.host.extend(host_items);
     req.run.extend(run_items);
-    mutex_pin.apply_to(&Distro::new(distro.as_str()), &mut generated.recipe)?;
+    mutex_pin.apply_to(&distro.into(), &mut generated.recipe)?;
 
     // Build script.
     // All ament_* build types need a package.xml at build time:
@@ -311,13 +295,14 @@ pub async fn generate(
         Ok(content) => override_package_xml_version(&content, model),
         Err(_) => synthesize_package_xml(model, build_type),
     };
-    let script_content = render_native_build_script(build_type, &distro, &manifest_root, &xml)
-        .map_err(|e| miette::miette!("failed to render build script: {e}"))?;
+    let script_content =
+        render_native_build_script(build_type, &distro.to_string(), &manifest_root, &xml)
+            .map_err(|e| miette::miette!("failed to render build script: {e}"))?;
 
     let mut script_env: IndexMap<String, Value<String>> = IndexMap::new();
     script_env.insert(
         "ROS_DISTRO".to_string(),
-        Value::new_concrete(distro.clone(), None),
+        Value::new_concrete(distro.to_string(), None),
     );
     script_env.insert(
         "ROS_VERSION".to_string(),
@@ -358,6 +343,15 @@ pub async fn generate(
     }
 
     Ok(generated)
+}
+
+/// Python 3.13 and later ship no `setuptools` with `pip`, so a build that runs
+/// `setup.py` needs it in host. `ament_idl` does through `rosidl_generator_py`.
+fn runs_setup_py(build_type: RosBuildType) -> bool {
+    match build_type {
+        RosBuildType::AmentPython | RosBuildType::AmentIdl => true,
+        RosBuildType::AmentCmake | RosBuildType::AmentCargo => false,
+    }
 }
 
 fn spec(name: &str) -> Item<SerializableMatchSpec> {
@@ -694,7 +688,7 @@ mod tests {
         cfg.distro = Some("kilted".to_string());
         let model = model_with_deps(&["ros-jazzy-rclcpp"], &[]);
         let got = resolve_distro(&cfg, &[], &model).unwrap();
-        assert_eq!(got, "kilted");
+        assert_eq!(got, Ros2Distro::Kilted);
     }
 
     #[test]
@@ -702,11 +696,11 @@ mod tests {
         use url::Url;
         let cfg = empty_config();
         let channels = vec![ChannelUrl::from(
-            Url::parse("https://prefix.dev/robostack-jazzy").unwrap(),
+            Url::parse("https://prefix.dev/robostack-lyrical").unwrap(),
         )];
         let model = model_with_deps(&[], &[]);
         let got = resolve_distro(&cfg, &channels, &model).unwrap();
-        assert_eq!(got, "jazzy");
+        assert_eq!(got, Ros2Distro::Lyrical);
     }
 
     #[test]
@@ -714,7 +708,7 @@ mod tests {
         let cfg = empty_config();
         let model = model_with_deps(&["ros-kilted-rclcpp", "ros-kilted-std-msgs"], &[]);
         let got = resolve_distro(&cfg, &[], &model).unwrap();
-        assert_eq!(got, "kilted");
+        assert_eq!(got, Ros2Distro::Kilted);
     }
 
     #[test]
@@ -722,7 +716,7 @@ mod tests {
         let cfg = empty_config();
         let model = model_with_deps(&[], &["ros-kilted-rclcpp"]);
         let got = resolve_distro(&cfg, &[], &model).unwrap();
-        assert_eq!(got, "kilted");
+        assert_eq!(got, Ros2Distro::Kilted);
     }
 
     #[test]
@@ -816,8 +810,8 @@ mod tests {
         .unwrap();
 
         let (build, host, run) = host_run_concrete(&recipe.recipe);
-        assert!(host.iter().any(|s| s == "ros-kilted-ros-workspace"));
-        assert!(run.iter().any(|s| s == "ros-kilted-ros-workspace"));
+        assert!(host.iter().any(|s| s == "ros2-ros-workspace"));
+        assert!(run.iter().any(|s| s == "ros2-ros-workspace"));
         assert!(build.iter().any(|s| s == "cmake"));
         assert!(build.iter().any(|s| s == "ninja"));
     }
@@ -1153,11 +1147,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn generate_invalid_distro_name_errors() {
+    async fn generate_unsupported_distro_errors() {
         let cfg = RosBackendConfig {
             mode: Some(RosMode::PixiNative),
             build_type: Some(RosBuildType::AmentCmake),
-            distro: Some("kilted hat".to_string()), // space invalid
+            distro: Some("jazzy".to_string()),
             ..Default::default()
         };
         let model = model_with_deps(&[], &[]);
@@ -1177,13 +1171,43 @@ mod tests {
         let typed = err
             .downcast_ref::<PixiNativeError>()
             .expect("expected a PixiNativeError");
-        assert!(matches!(typed, PixiNativeError::InvalidDistroName { .. }));
+        assert!(matches!(typed, PixiNativeError::UnsupportedDistro(_)));
+        insta::assert_snapshot!(err, @"unsupported ros distro 'jazzy', expected one of kilted, lyrical");
     }
 
     #[tokio::test]
-    async fn pixi_native_ament_cmake_recipe() {
-        let cfg = cfg_pixi_native(RosBuildType::AmentCmake);
-        let model = model_with_deps(&["ros-kilted-rclcpp"], &["ros-kilted-rclcpp"]);
+    async fn setuptools_is_in_host_only_for_build_types_that_run_setup_py() {
+        for (build_type, expected) in [
+            (RosBuildType::AmentPython, true),
+            (RosBuildType::AmentIdl, true),
+            (RosBuildType::AmentCmake, false),
+            (RosBuildType::AmentCargo, false),
+        ] {
+            let recipe = generate(
+                &model_with_deps(&[], &[]),
+                &cfg_pixi_native(build_type),
+                PathBuf::from("/tmp/fake"),
+                rattler_conda_types::Subdir::Linux64,
+                vec![],
+                MutexPin::Unpinned,
+            )
+            .await
+            .unwrap();
+            let (_, host, _) = host_run_concrete(&recipe.recipe);
+            assert_eq!(
+                host.iter().any(|s| s == "setuptools"),
+                expected,
+                "{build_type:?}"
+            );
+        }
+    }
+
+    async fn ament_cmake_recipe(distro: &str) -> rattler_build_recipe::stage0::SingleOutputRecipe {
+        let cfg = RosBackendConfig {
+            distro: Some(distro.to_string()),
+            ..cfg_pixi_native(RosBuildType::AmentCmake)
+        };
+        let model = model_with_deps(&["ros2-rclcpp"], &["ros2-rclcpp"]);
         let recipe = generate(
             &model,
             &cfg,
@@ -1194,10 +1218,144 @@ mod tests {
         )
         .await
         .unwrap();
+        recipe.recipe
+    }
 
-        insta::assert_yaml_snapshot!(recipe.recipe, {
+    #[tokio::test]
+    async fn pixi_native_kilted_recipe() {
+        insta::assert_yaml_snapshot!(ament_cmake_recipe("kilted").await, {
             ".source[0].path" => "[path]",
             ".build.script" => "[script]",
-        });
+        }, @r#"
+        schema_version: 1
+        package:
+          name: test-pkg
+          version: 0.1.0
+        build:
+          string: "kilted_h${{ hash }}_${{ build_number }}"
+          script: "[script]"
+          python:
+            entry_points: []
+            skip_pyc_compilation: []
+            use_python_app_entrypoint: false
+          skip: []
+          always_copy_files: []
+          always_include_files: []
+          merge_build_and_host_envs: false
+          dynamic_linking:
+            rpaths: []
+            binary_relocation: true
+            missing_dso_allowlist: []
+            rpath_allowlist: []
+          variant:
+            use_keys: []
+            ignore_keys: []
+          prefix_detection:
+            force_file_type:
+              text: []
+              binary: []
+            ignore: false
+            ignore_binary_files: false
+          post_process: []
+        requirements:
+          build:
+            - cmake
+            - ninja
+            - python
+            - setuptools
+            - git
+            - git-lfs
+            - cpython
+            - patch
+            - make
+            - coreutils
+            - "${{ compiler('c') }}"
+            - "${{ compiler('cxx') }}"
+            - if: linux
+              then: mold-linker
+          host:
+            - ros2-rclcpp
+            - python
+            - numpy
+            - pip
+            - pkg-config
+            - ros2-ros-workspace
+            - ros2-distro-mutex * kilted_*
+          run:
+            - ros2-rclcpp
+            - ros2-ros-workspace
+            - ros2-distro-mutex * kilted_*
+        about: {}
+        extra: {}
+        "#);
+    }
+
+    #[tokio::test]
+    async fn pixi_native_lyrical_recipe() {
+        insta::assert_yaml_snapshot!(ament_cmake_recipe("lyrical").await, {
+            ".source[0].path" => "[path]",
+            ".build.script" => "[script]",
+        }, @r#"
+        schema_version: 1
+        package:
+          name: test-pkg
+          version: 0.1.0
+        build:
+          string: "lyrical_h${{ hash }}_${{ build_number }}"
+          script: "[script]"
+          python:
+            entry_points: []
+            skip_pyc_compilation: []
+            use_python_app_entrypoint: false
+          skip: []
+          always_copy_files: []
+          always_include_files: []
+          merge_build_and_host_envs: false
+          dynamic_linking:
+            rpaths: []
+            binary_relocation: true
+            missing_dso_allowlist: []
+            rpath_allowlist: []
+          variant:
+            use_keys: []
+            ignore_keys: []
+          prefix_detection:
+            force_file_type:
+              text: []
+              binary: []
+            ignore: false
+            ignore_binary_files: false
+          post_process: []
+        requirements:
+          build:
+            - cmake
+            - ninja
+            - python
+            - setuptools
+            - git
+            - git-lfs
+            - cpython
+            - patch
+            - make
+            - coreutils
+            - "${{ compiler('c') }}"
+            - "${{ compiler('cxx') }}"
+            - if: linux
+              then: mold-linker
+          host:
+            - ros2-rclcpp
+            - python
+            - numpy
+            - pip
+            - pkg-config
+            - ros2-ros-workspace
+            - ros2-distro-mutex * lyrical_*
+          run:
+            - ros2-rclcpp
+            - ros2-ros-workspace
+            - ros2-distro-mutex * lyrical_*
+        about: {}
+        extra: {}
+        "#);
     }
 }
