@@ -21,6 +21,8 @@ use thiserror::Error;
 
 use crate::build_script::{BuildScriptError, render_build_script};
 use crate::config::{RosBackendConfig, RosBuildType, extract_distro_from_channels_list};
+use crate::distro::Distro;
+use crate::mutex::MutexPin;
 
 #[derive(Debug, Error, Diagnostic)]
 pub enum PixiNativeError {
@@ -144,6 +146,7 @@ pub async fn generate(
     manifest_root: PathBuf,
     _host_platform: Subdir,
     channels: Vec<ChannelUrl>,
+    mutex_pin: MutexPin,
 ) -> miette::Result<GeneratedRecipe> {
     let distro = resolve_distro(config, &channels, model)?;
 
@@ -281,13 +284,7 @@ pub async fn generate(
         host_items.push(spec(dep));
     }
 
-    // ROS-specific injection: distro mutex (host + run) and ros-workspace (host + run).
-    let mutex = format!(
-        "ros2-distro-mutex {}.*",
-        crate::distro::ros_distro_mutex_version()
-    );
-    host_items.push(spec(&mutex));
-    run_items.push(spec(&mutex));
+    // ROS-specific injection: ros-workspace (host + run).
     host_items.push(spec(&format!("ros-{distro}-ros-workspace")));
     run_items.push(spec(&format!("ros-{distro}-ros-workspace")));
 
@@ -295,6 +292,7 @@ pub async fn generate(
     req.build.extend(build_items);
     req.host.extend(host_items);
     req.run.extend(run_items);
+    mutex_pin.apply_to(&Distro::new(distro.as_str()), &mut generated.recipe)?;
 
     // Build script.
     // All ament_* build types need a package.xml at build time:
@@ -803,7 +801,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn generate_ament_cmake_injects_workspace_and_mutex() {
+    async fn generate_ament_cmake_injects_workspace() {
         let cfg = cfg_pixi_native(RosBuildType::AmentCmake);
         let model = model_with_deps(&["ros-kilted-rclcpp"], &["ros-kilted-rclcpp"]);
         let recipe = generate(
@@ -812,13 +810,12 @@ mod tests {
             PathBuf::from("/tmp/fake"),
             rattler_conda_types::Subdir::Linux64,
             vec![],
+            MutexPin::Unpinned,
         )
         .await
         .unwrap();
 
         let (build, host, run) = host_run_concrete(&recipe.recipe);
-        assert!(host.iter().any(|s| s == "ros2-distro-mutex 0.17.*"));
-        assert!(run.iter().any(|s| s == "ros2-distro-mutex 0.17.*"));
         assert!(host.iter().any(|s| s == "ros-kilted-ros-workspace"));
         assert!(run.iter().any(|s| s == "ros-kilted-ros-workspace"));
         assert!(build.iter().any(|s| s == "cmake"));
@@ -836,6 +833,7 @@ mod tests {
             PathBuf::from("/tmp/fake"),
             rattler_conda_types::Subdir::Linux64,
             vec![],
+            MutexPin::Unpinned,
         )
         .await
         .unwrap();
@@ -858,6 +856,7 @@ mod tests {
             PathBuf::from("/tmp/fake"),
             rattler_conda_types::Subdir::Linux64,
             vec![],
+            MutexPin::Unpinned,
         )
         .await
         .unwrap();
@@ -893,6 +892,7 @@ mod tests {
             PathBuf::from("/tmp/fake"),
             rattler_conda_types::Subdir::Linux64,
             vec![],
+            MutexPin::Unpinned,
         )
         .await
         .unwrap();
@@ -934,6 +934,7 @@ mod tests {
             PathBuf::from("/tmp/fake"),
             rattler_conda_types::Subdir::Linux64,
             vec![],
+            MutexPin::Unpinned,
         )
         .await
         .unwrap();
@@ -955,6 +956,7 @@ mod tests {
             PathBuf::from("/tmp/fake"),
             rattler_conda_types::Subdir::Linux64,
             vec![],
+            MutexPin::Unpinned,
         )
         .await
         .unwrap();
@@ -999,6 +1001,7 @@ mod tests {
             PathBuf::from("/tmp/fake"),
             rattler_conda_types::Subdir::Linux64,
             vec![],
+            MutexPin::Unpinned,
         )
         .await
         .unwrap();
@@ -1029,6 +1032,7 @@ mod tests {
             PathBuf::from("/tmp/fake"),
             rattler_conda_types::Subdir::Linux64,
             vec![],
+            MutexPin::Unpinned,
         )
         .await
         .unwrap();
@@ -1055,6 +1059,7 @@ mod tests {
             PathBuf::from("/tmp/fake"),
             rattler_conda_types::Subdir::Linux64,
             vec![],
+            MutexPin::Unpinned,
         )
         .await
         .unwrap();
@@ -1079,6 +1084,7 @@ mod tests {
             PathBuf::from("/tmp/fake"),
             rattler_conda_types::Subdir::Linux64,
             vec![],
+            MutexPin::Unpinned,
         )
         .await
         .unwrap();
@@ -1105,6 +1111,7 @@ mod tests {
             PathBuf::from("/tmp/fake"),
             rattler_conda_types::Subdir::Linux64,
             vec![],
+            MutexPin::Unpinned,
         )
         .await
         .unwrap();
@@ -1132,6 +1139,7 @@ mod tests {
             PathBuf::from("/tmp/fake"),
             rattler_conda_types::Subdir::Linux64,
             vec![],
+            MutexPin::Unpinned,
         )
         .await;
         let err = match result {
@@ -1159,6 +1167,7 @@ mod tests {
             PathBuf::from("/tmp/fake"),
             rattler_conda_types::Subdir::Linux64,
             vec![],
+            MutexPin::Unpinned,
         )
         .await
         {
@@ -1181,6 +1190,7 @@ mod tests {
             PathBuf::from("/tmp/fake"),
             rattler_conda_types::Subdir::Linux64,
             vec![],
+            MutexPin::Unpinned,
         )
         .await
         .unwrap();

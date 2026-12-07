@@ -7,6 +7,7 @@ package:
   name: custom_ros
   version: 0.0.1
 build:
+  string: "noetic_h${{ hash }}_${{ build_number }}"
   script: "[script]"
   python:
     entry_points: []
@@ -59,7 +60,7 @@ requirements:
     - if: build_platform != target_platform
       then: "cross-python_${{ target_platform }}"
   host:
-    - "ros-distro-mutex 0.5.*,0.17.*"
+    - ros-distro-mutex 0.5.*
     - ros-noetic-catkin
     - ros-noetic-ros-package <=2.0.0
     - ros-noetic-ros-package-msgs <=2.0.0
@@ -76,6 +77,7 @@ requirements:
     - pip
     - pkg-config
     - setuptools
+    - ros-distro-mutex * noetic_*
   run:
     - rich >=10.0
     - ros-noetic-ros-package <=2.0.0
@@ -88,7 +90,7 @@ requirements:
     - xorg-libxext
     - tinyxml2 ==10.0.0
     - asio <10.0.0
-    - ros-distro-mutex 0.17.*
+    - ros-distro-mutex * noetic_*
 about:
   summary: Demo
   description: Demo

@@ -45,6 +45,7 @@ url = { workspace = true }
 
 [dev-dependencies]
 insta = { workspace = true, features = ["filters", "redactions", "yaml"] }
+rattler_build_core = { workspace = true }
 serde_json = { workspace = true }
 tempfile = { workspace = true }
 
