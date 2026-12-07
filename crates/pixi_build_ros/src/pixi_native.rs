@@ -387,7 +387,7 @@ fn linux_only_spec(name: &str) -> Item<SerializableMatchSpec> {
 ///   - the matching `<export><build_type>` tag
 ///
 /// Maintainer is required by the package format. We parse the first author
-/// in the model; if absent or unparseable, fall back to a placeholder.
+/// in the model; if absent or unparsable, fall back to a placeholder.
 fn synthesize_package_xml(model: &ProjectModel, build_type: RosBuildType) -> String {
     // ROS package names must be snake_case; pixi.toml often uses kebab-case.
     let name = model.name.as_deref().unwrap_or("unnamed").replace('-', "_");
