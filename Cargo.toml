@@ -245,7 +245,7 @@ rattler = { version = "0.55.5", default-features = false }
 # below: `rattler_azure` exists only on the fork and has never been published, so
 # there is no crates.io entry to patch. The rev must stay in lockstep with the
 # patched revs, or the fork's own crates would see two `rattler_azure` versions.
-rattler_azure = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008", default-features = false, features = [
+rattler_azure = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb", default-features = false, features = [
   "serde",
 ] }
 rattler_cache = { version = "0.12.1", default-features = false }
@@ -312,36 +312,36 @@ reqwest-middleware = { path = "patches/reqwest_middleware_shim" }
 # rattler_* crate (plus its siblings `file_url`, `simple_spawn_blocking`,
 # `path_resolver`, `coalesced_map`) to a single git rev keeps one source of
 # truth. See vendor_recipes/rattler-build-gr in ros-recipes for the precedent.
-coalesced_map = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-file_url = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-path_resolver = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_boot_id = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_cache = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_conda_types = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_conda_version = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_config = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_digest = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_environment_digest = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_git = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_index = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_lock = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_macros = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_menuinst = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_networking = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_package_streaming = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_prefix_guard = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_pty = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_redaction = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_repodata_gateway = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_s3 = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_shell = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_sigstore = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_solve = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_upload = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_virtual_package_detectors = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-rattler_virtual_packages = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
-simple_spawn_blocking = { git = "https://github.com/greenroom-robotics/rattler", rev = "bc261af96c6206152e09fb195140c0171eca0008" }
+coalesced_map = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+file_url = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+path_resolver = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_boot_id = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_cache = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_conda_types = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_conda_version = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_config = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_digest = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_environment_digest = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_git = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_index = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_lock = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_macros = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_menuinst = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_networking = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_package_streaming = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_prefix_guard = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_pty = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_redaction = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_repodata_gateway = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_s3 = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_shell = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_sigstore = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_solve = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_upload = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_virtual_package_detectors = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+rattler_virtual_packages = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
+simple_spawn_blocking = { git = "https://github.com/greenroom-robotics/rattler", rev = "f10902019991329af9e24b083b697d39d2497efb" }
 
 # Strip debug info from dependencies: faster links, much smaller `target/`,
 # while keeping full debuggability for our own crates.
