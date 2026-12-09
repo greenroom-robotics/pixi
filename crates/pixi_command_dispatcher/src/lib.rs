@@ -43,6 +43,7 @@ mod backend_source_build;
 pub mod build;
 mod build_backend_metadata;
 pub mod cache;
+mod channel_package_error;
 mod command_dispatcher;
 pub mod compute_data;
 mod cycle;
@@ -87,6 +88,9 @@ pub use cache::{
         BackendMetadataDir, BuildBackendsDir, LegacySourceEnvDir, PackagesDir,
         SourceBuildArtifactsDir, SourceBuildWorkspacesDir,
     },
+};
+pub use channel_package_error::{
+    ChannelFetchFailure, LockedChannelPackageError, UnlockedChannelPackageError,
 };
 pub use command_dispatcher::{
     CommandDispatcher, CommandDispatcherBuilder, CommandDispatcherError,
