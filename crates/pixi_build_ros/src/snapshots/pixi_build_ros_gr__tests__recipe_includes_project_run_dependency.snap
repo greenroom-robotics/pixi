@@ -7,6 +7,7 @@ package:
   name: custom_ros
   version: 0.0.1
 build:
+  string: "noetic_h${{ hash }}_${{ build_number }}"
   script: "[script]"
   python:
     entry_points: []
@@ -59,12 +60,12 @@ requirements:
     - pip
     - pkg-config
     - setuptools
-    - ros-distro-mutex 0.17.*
+    - ros-distro-mutex * noetic_*
   run:
     - rich >=10.0
     - ros-noetic-ros-package
     - ros-noetic-multi-package
-    - ros-distro-mutex 0.17.*
+    - ros-distro-mutex * noetic_*
 about:
   homepage: "https://test.io/custom_ros"
   summary: Demo

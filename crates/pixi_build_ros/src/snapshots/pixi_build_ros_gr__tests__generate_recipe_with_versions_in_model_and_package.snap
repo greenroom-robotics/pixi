@@ -7,6 +7,7 @@ package:
   name: custom_ros
   version: 0.0.1
 build:
+  string: "noetic_h${{ hash }}_${{ build_number }}"
   script: "[script]"
   python:
     entry_points: []
@@ -75,7 +76,7 @@ requirements:
     - pip
     - pkg-config
     - setuptools
-    - ros-distro-mutex 0.17.*
+    - ros-distro-mutex * noetic_*
   run:
     - "asio >=9.0,<10.0.0"
     - ros-noetic-ros-package <=2.0.0
@@ -87,7 +88,7 @@ requirements:
     - xorg-libx11
     - xorg-libxext
     - tinyxml2 ==10.0.0
-    - ros-distro-mutex 0.17.*
+    - ros-distro-mutex * noetic_*
 about:
   summary: Demo
   description: Demo

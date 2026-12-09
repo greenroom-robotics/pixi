@@ -4,15 +4,6 @@
 //! selects the distro mutex package, the `ROS_VERSION` build environment
 //! variable, and whether `ros_workspace` is added as a build dependency.
 
-const DEFAULT_MUTEX_VERSION: &str = "0.17";
-pub const MUTEX_VERSION_ENV: &str = "GR_ROS_DISTRO_MUTEX";
-
-/// The `<major>.<minor>` distro-mutex version pinned into host and run:
-/// `GR_ROS_DISTRO_MUTEX` when set, else this release's default.
-pub fn ros_distro_mutex_version() -> String {
-    std::env::var(MUTEX_VERSION_ENV).unwrap_or_else(|_| DEFAULT_MUTEX_VERSION.to_string())
-}
-
 /// The ROS 1 distributions.
 ///
 /// ROS 1 reached end-of-life with noetic (EOSL May 2025), so this list is
@@ -89,6 +80,65 @@ impl Distro {
     }
 }
 
+/// The ROS 2 distributions a pixi-native package builds for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ros2Distro {
+    Kilted,
+    Lyrical,
+}
+
+impl Ros2Distro {
+    const ALL: [Self; 2] = [Self::Kilted, Self::Lyrical];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Kilted => "kilted",
+            Self::Lyrical => "lyrical",
+        }
+    }
+}
+
+impl std::fmt::Display for Ros2Distro {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+#[derive(Debug, thiserror::Error, miette::Diagnostic)]
+#[error(
+    "unsupported ros distro '{distro}', expected one of {}",
+    supported_distros()
+)]
+pub struct UnsupportedDistro {
+    distro: String,
+}
+
+fn supported_distros() -> String {
+    Ros2Distro::ALL.map(Ros2Distro::name).join(", ")
+}
+
+impl std::str::FromStr for Ros2Distro {
+    type Err = UnsupportedDistro;
+
+    fn from_str(name: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|distro| distro.name() == name)
+            .ok_or_else(|| UnsupportedDistro {
+                distro: name.to_string(),
+            })
+    }
+}
+
+impl From<Ros2Distro> for Distro {
+    fn from(distro: Ros2Distro) -> Self {
+        Self {
+            name: distro.name().to_string(),
+            version: RosVersion::Ros2,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,6 +190,13 @@ mod tests {
     fn test_mutex_package_name() {
         assert_eq!(RosVersion::Ros1.mutex_package_name(), "ros-distro-mutex");
         assert_eq!(RosVersion::Ros2.mutex_package_name(), "ros2-distro-mutex");
+    }
+
+    #[test]
+    fn test_ros2_distro_round_trips_through_its_name() {
+        for distro in Ros2Distro::ALL {
+            assert_eq!(distro.to_string().parse::<Ros2Distro>().unwrap(), distro);
+        }
     }
 
     #[test]

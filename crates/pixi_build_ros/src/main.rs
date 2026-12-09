@@ -16,6 +16,7 @@ pub mod config;
 mod distro;
 mod globs;
 mod metadata;
+mod mutex;
 pub mod package_map;
 pub mod package_xml;
 mod pixi_native;
@@ -44,6 +45,7 @@ use crate::build_script::render_build_script;
 use crate::config::{PackageMappingSource, RosMode, extract_distro_from_channels_list};
 use crate::distro::Distro;
 use crate::metadata::parse_and_render;
+use crate::mutex::MutexPin;
 use crate::package_map::{
     load_package_map_data, merge_conditional_lists, package_xml_to_conda_requirements,
 };
@@ -89,7 +91,7 @@ impl GenerateRecipe for RosGenerator {
         manifest_path: PathBuf,
         host_platform: Subdir,
         _python_params: Option<PythonParams>,
-        _variants: &HashSet<NormalizedKey>,
+        variants: &HashSet<NormalizedKey>,
         channels: Vec<ChannelUrl>,
         _cache_dir: Option<PathBuf>,
         _workspace_scratch_directory: Option<PathBuf>,
@@ -111,11 +113,20 @@ impl GenerateRecipe for RosGenerator {
             manifest_path.clone()
         };
 
+        let mutex_pin = MutexPin::from_variant_names(variants);
+
         // GR fork: pixi-native consumes pixi.toml directly and shares none of the
         // package.xml flow below. Dispatch before it so upstream's body stays verbatim.
         if resolve_mode(config, &manifest_root) == RosMode::PixiNative {
-            return pixi_native::generate(model, config, manifest_root, host_platform, channels)
-                .await;
+            return pixi_native::generate(
+                model,
+                config,
+                manifest_root,
+                host_platform,
+                channels,
+                mutex_pin,
+            )
+            .await;
         }
 
         // Resolve distro from config or channels
@@ -296,7 +307,7 @@ impl GenerateRecipe for RosGenerator {
 
         let mut build_items = package_requirements.build.clone();
         let mut host_items = package_requirements.host.clone();
-        let mut run_items = package_requirements.run.clone();
+        let run_items = package_requirements.run.clone();
 
         for dep in &build_deps {
             build_items.push(Item::Value(Value::new_concrete(
@@ -341,27 +352,13 @@ impl GenerateRecipe for RosGenerator {
             )));
         }
 
-        // Add distro mutex to host and run
-        // GR fork: pin the mutex so channel rebuilds don't drift across minor bumps.
-        let mutex_spec = format!(
-            "{} {}.*",
-            distro.version.mutex_package_name(),
-            crate::distro::ros_distro_mutex_version()
-        );
-        host_items.push(Item::Value(Value::new_concrete(
-            SerializableMatchSpec::from(mutex_spec.as_str()),
-            None,
-        )));
-        run_items.push(Item::Value(Value::new_concrete(
-            SerializableMatchSpec::from(mutex_spec.as_str()),
-            None,
-        )));
-
         // Merge package requirements into the model requirements
         let requirements = &mut generated_recipe.recipe.requirements;
         requirements.host = merge_conditional_lists(&requirements.host, &host_items)?;
         requirements.build = merge_conditional_lists(&requirements.build, &build_items)?;
         requirements.run = merge_conditional_lists(&requirements.run, &run_items)?;
+        // GR fork: after the merge, which cannot merge specs with a build string.
+        mutex_pin.apply_to(&distro, &mut generated_recipe.recipe)?;
 
         // Generate build script
         let build_type = package_xml.build_type();
@@ -723,7 +720,7 @@ mod tests {
           - pip
           - pkg-config
           - setuptools
-          - ros2-distro-mutex 0.17.*
+          - ros2-distro-mutex * jazzy_*
         run:
           - ros-jazzy-example-interfaces
           - ros-jazzy-launch-ros
@@ -736,7 +733,7 @@ mod tests {
           - ros-jazzy-rcutils
           - ros-jazzy-rmw
           - ros-jazzy-std-msgs
-          - ros2-distro-mutex 0.17.*
+          - ros2-distro-mutex * jazzy_*
         "###);
     }
 
@@ -1431,7 +1428,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert!(host_specs.iter().any(|s| s == "ros-kilted-ros-workspace"));
+        assert!(host_specs.iter().any(|s| s == "ros2-ros-workspace"));
     }
 
     #[tokio::test]
