@@ -11,7 +11,7 @@ const INSTALL_LOCK_PROGRESS_INTERVAL: Duration = Duration::from_secs(30);
 use itertools::{Either, Itertools};
 use pixi_compute_engine::{ComputeCtx, DataStore};
 use pixi_record::UnresolvedPixiRecord;
-use rattler::install::{Installer, InstallerError, PythonInfo, Transaction};
+use rattler::install::{Installer, PythonInfo, Transaction};
 use rattler_conda_types::{PackageName, RepoDataRecord, Subdir};
 
 use crate::BuildProfile;
@@ -335,12 +335,7 @@ async fn install_inner(
             binary_records.into_iter().map(Arc::unwrap_or_clone),
         )
         .await
-        .map_err(|err| match err {
-            InstallerError::FailedToDetectInstalledPackages(err) => {
-                InstallPixiEnvironmentError::ReadInstalledPackages(spec.prefix.clone(), err)
-            }
-            err => InstallPixiEnvironmentError::Installer(err),
-        })
+        .map_err(|err| InstallPixiEnvironmentError::from_installer_error(&spec.prefix, err))
         .map_err(CommandDispatcherError::Failed)?;
 
     // Record the new fingerprint and release the lock. Best-effort:

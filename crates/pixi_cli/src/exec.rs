@@ -7,7 +7,9 @@ use indexmap::IndexSet;
 use itertools::Itertools;
 use miette::{Context, IntoDiagnostic};
 use pixi_api::workspace::platforms::resolve_platforms;
-use pixi_command_dispatcher::offline::exclusions_for_solve;
+use pixi_command_dispatcher::{
+    ChannelFetchFailure, UnlockedChannelPackageError, offline::exclusions_for_solve,
+};
 use pixi_config::{self, Config, ConfigCli};
 use pixi_core::environment::list::{PackageToOutput, print_package_table};
 use pixi_core::host::{HostDetector, WantedNames, cli_detector_consent};
@@ -20,7 +22,7 @@ use pixi_utils::{
     rlimit::try_increase_rlimit_to_sensible,
 };
 use rattler::{
-    install::{IndicatifReporter, Installer},
+    install::{IndicatifReporter, Installer, InstallerError},
     package_cache::PackageCache,
 };
 use rattler_conda_types::{
@@ -437,11 +439,11 @@ pub async fn create_exec_prefix(
                 .collect(),
         );
     }
-    installer
-        .install(prefix.root(), solved_records.records.clone())
-        .await
-        .into_diagnostic()
-        .context("failed to create environment")?;
+    classify_install_failure(
+        installer
+            .install(prefix.root(), solved_records.records.clone())
+            .await,
+    )?;
 
     let installed_fingerprint =
         pixi_utils::EnvironmentFingerprint::compute(solved_records.records.iter());
@@ -463,6 +465,15 @@ pub async fn create_exec_prefix(
     }
 
     Ok(prefix)
+}
+
+fn classify_install_failure<T>(result: Result<T, InstallerError>) -> miette::Result<T> {
+    result.or_else(|err| match ChannelFetchFailure::classify(err) {
+        Ok(failure) => Err(UnlockedChannelPackageError::from(failure).into()),
+        Err(err) => Err::<T, _>(err)
+            .into_diagnostic()
+            .context("failed to create environment"),
+    })
 }
 
 fn list_exec_environment<'a>(

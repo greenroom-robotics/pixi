@@ -24,6 +24,7 @@ use rattler_conda_types::{ChannelUrl, PackageName, PrefixRecord, RepoDataRecord,
 use thiserror::Error;
 
 use crate::BuildEnvironment;
+use crate::{ChannelFetchFailure, LockedChannelPackageError};
 
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -119,6 +120,10 @@ pub enum InstallPixiEnvironmentError {
 
     #[error(transparent)]
     #[diagnostic(transparent)]
+    ChannelPackage(#[from] LockedChannelPackageError),
+
+    #[error(transparent)]
+    #[diagnostic(transparent)]
     SourceBuilds(#[from] crate::SourceBuildFailures),
 
     #[error("failed to clear source-build cache for '{}'", .0.as_source())]
@@ -136,4 +141,18 @@ pub enum InstallPixiEnvironmentError {
 
     #[error("failed to acquire install lock on prefix '{}'", .0.path().display())]
     AcquireLock(Prefix, #[source] std::io::Error),
+}
+
+impl InstallPixiEnvironmentError {
+    pub(crate) fn from_installer_error(prefix: &Prefix, err: InstallerError) -> Self {
+        match err {
+            InstallerError::FailedToDetectInstalledPackages(err) => {
+                Self::ReadInstalledPackages(prefix.clone(), err)
+            }
+            err => match ChannelFetchFailure::classify(err) {
+                Ok(failure) => Self::ChannelPackage(failure.into()),
+                Err(err) => Self::Installer(err),
+            },
+        }
+    }
 }

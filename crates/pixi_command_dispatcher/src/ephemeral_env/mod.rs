@@ -14,7 +14,7 @@ use std::{
     fmt,
     hash::{Hash, Hasher},
     mem,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
@@ -44,6 +44,7 @@ use crate::install_binary::install_binary_records;
 use crate::reporter::{InstantiateBackendReporter, WrappingGatewayReporter};
 use crate::solve_binary::SolveCondaExt;
 use crate::solve_conda::SolveCondaEnvironmentError;
+use crate::{ChannelFetchFailure, UnlockedChannelPackageError};
 use crate::{SolveCondaEnvironmentSpec, compute_data::HasPackageCache};
 use pixi_compute_cache_dirs::CacheDirsExt;
 use pixi_compute_reporters::OperationId;
@@ -225,8 +226,21 @@ pub enum EphemeralEnvError {
     #[error("failed to install the environment at {0}")]
     Install(PathBuf, #[source] Arc<InstallerError>),
 
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    ChannelPackage(Arc<UnlockedChannelPackageError>),
+
     #[error("failed to read the package cache")]
     CacheIndex(#[source] Arc<std::io::Error>),
+}
+
+impl EphemeralEnvError {
+    fn from_installer_error(prefix: &Path, err: InstallerError) -> Self {
+        match ChannelFetchFailure::classify(err) {
+            Ok(failure) => Self::ChannelPackage(Arc::new(failure.into())),
+            Err(err) => Self::Install(prefix.to_path_buf(), Arc::new(err)),
+        }
+    }
 }
 
 impl Key for EphemeralEnvKey {
@@ -382,12 +396,7 @@ impl Key for EphemeralEnvKey {
             install_reporter,
         )
         .await
-        .map_err(|e| {
-            Arc::new(EphemeralEnvError::Install(
-                prefix.path().to_path_buf(),
-                Arc::new(e),
-            ))
-        })?;
+        .map_err(|e| Arc::new(EphemeralEnvError::from_installer_error(prefix.path(), e)))?;
 
         // Write the records marker before releasing the lock so peers
         // see it on the lock-free fast path.
