@@ -336,7 +336,7 @@ impl GenerateRecipe for RosGenerator {
                 SerializableMatchSpec::from("rust"),
                 None,
             )));
-            let cargo_ament_build = format!("ros-{}-cargo-ament-build", distro.name);
+            let cargo_ament_build = distro.injected_names().package("cargo-ament-build");
             build_items.push(Item::Value(Value::new_concrete(
                 SerializableMatchSpec::from(cargo_ament_build.as_str()),
                 None,

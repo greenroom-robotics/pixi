@@ -80,6 +80,45 @@ impl Distro {
     }
 }
 
+/// How the backend names the ROS packages it adds to a recipe by itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InjectedNames(Scheme);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Scheme {
+    Neutral,
+    DistroPrefixed(String),
+}
+
+impl InjectedNames {
+    /// The conda name of the ROS package `name`.
+    pub fn package(&self, name: &str) -> String {
+        match &self.0 {
+            Scheme::Neutral => format!("ros2-{name}"),
+            Scheme::DistroPrefixed(distro) => format!("ros-{distro}-{name}"),
+        }
+    }
+}
+
+impl From<Ros2Distro> for InjectedNames {
+    fn from(distro: Ros2Distro) -> Self {
+        match distro {
+            Ros2Distro::Lyrical => Self(Scheme::Neutral),
+            Ros2Distro::Kilted => Self(Scheme::DistroPrefixed(distro.name().to_string())),
+        }
+    }
+}
+
+impl Distro {
+    /// The naming of the ROS packages the backend injects for this distribution.
+    pub fn injected_names(&self) -> InjectedNames {
+        match self.name.parse::<Ros2Distro>() {
+            Ok(distro) => distro.into(),
+            Err(_) => InjectedNames(Scheme::DistroPrefixed(self.name.clone())),
+        }
+    }
+}
+
 /// The ROS 2 distributions a pixi-native package builds for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ros2Distro {
@@ -197,6 +236,24 @@ mod tests {
         for distro in Ros2Distro::ALL {
             assert_eq!(distro.to_string().parse::<Ros2Distro>().unwrap(), distro);
         }
+    }
+
+    #[test]
+    fn test_lyrical_injected_names_are_distro_neutral() {
+        let names = InjectedNames::from(Ros2Distro::Lyrical);
+        assert_eq!(names.package("rcl"), "ros2-rcl");
+        assert_eq!(Distro::new("lyrical").injected_names(), names);
+    }
+
+    #[test]
+    fn test_other_distros_inject_distro_prefixed_names() {
+        let kilted = InjectedNames::from(Ros2Distro::Kilted);
+        assert_eq!(kilted.package("rcl"), "ros-kilted-rcl");
+        assert_eq!(Distro::new("kilted").injected_names(), kilted);
+        assert_eq!(
+            Distro::new("jazzy").injected_names().package("rcl"),
+            "ros-jazzy-rcl"
+        );
     }
 
     #[test]
