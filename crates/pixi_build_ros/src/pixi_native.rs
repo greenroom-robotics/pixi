@@ -21,7 +21,7 @@ use thiserror::Error;
 
 use crate::build_script::{BuildScriptError, render_build_script};
 use crate::config::{RosBackendConfig, RosBuildType, extract_distro_from_channels_list};
-use crate::distro::{Ros2Distro, UnsupportedDistro};
+use crate::distro::{InjectedNames, Ros2Distro, UnsupportedDistro};
 use crate::mutex::MutexPin;
 
 #[derive(Debug, Error, Diagnostic)]
@@ -219,9 +219,10 @@ pub async fn generate(
     // unconditionally for `ament_cargo` because the rclrs vendor module is
     // compiled unconditionally — opting out for the rare Rust-without-rclrs
     // case would be a future flag.
+    let names = InjectedNames::from(distro);
     if build_type == RosBuildType::AmentCargo {
         build_items.push(spec("rust"));
-        build_items.push(spec(&format!("ros-{distro}-cargo-ament-build")));
+        build_items.push(spec(&names.package("cargo-ament-build")));
         for pkg in [
             "rcl",
             "rcl-action",
@@ -233,8 +234,8 @@ pub async fn generate(
             "test-msgs",
             "unique-identifier-msgs",
         ] {
-            host_items.push(spec(&format!("ros-{distro}-{pkg}")));
-            run_items.push(spec(&format!("ros-{distro}-{pkg}")));
+            host_items.push(spec(&names.package(pkg)));
+            run_items.push(spec(&names.package(pkg)));
         }
     }
 
@@ -252,11 +253,11 @@ pub async fn generate(
             "rosidl-generator-mypy",
             "rosidl-generator-rs",
         ] {
-            host_items.push(spec(&format!("ros-{distro}-{generator}")));
+            host_items.push(spec(&names.package(generator)));
         }
         for runtime in ["rosidl-default-runtime", "rosidl-runtime-rs"] {
-            host_items.push(spec(&format!("ros-{distro}-{runtime}")));
-            run_items.push(spec(&format!("ros-{distro}-{runtime}")));
+            host_items.push(spec(&names.package(runtime)));
+            run_items.push(spec(&names.package(runtime)));
         }
     }
 
@@ -840,10 +841,15 @@ mod tests {
         assert_eq!(number, Some(7));
     }
 
-    #[tokio::test]
-    async fn generate_ament_cargo_injects_rust_and_cargo_ament_build() {
-        let cfg = cfg_pixi_native(RosBuildType::AmentCargo);
-        let model = model_with_deps(&["ros-kilted-rclrs"], &["ros-kilted-rclrs"]);
+    async fn injected_requirements(
+        build_type: RosBuildType,
+        distro: &str,
+    ) -> (Vec<String>, Vec<String>, Vec<String>) {
+        let cfg = RosBackendConfig {
+            distro: Some(distro.to_string()),
+            ..cfg_pixi_native(build_type)
+        };
+        let model = model_with_deps(&["ros2-geometry-msgs"], &["ros2-geometry-msgs"]);
         let recipe = generate(
             &model,
             &cfg,
@@ -854,67 +860,75 @@ mod tests {
         )
         .await
         .unwrap();
+        host_run_concrete(&recipe.recipe)
+    }
 
-        let (build, host, run) = host_run_concrete(&recipe.recipe);
-        assert!(build.iter().any(|s| s == "rust"));
-        assert!(build.iter().any(|s| s == "ros-kilted-cargo-ament-build"));
-        // The C-side libs that crates.io `rclrs` links against must be in host
-        // (visible to the cargo build) and run (visible to the produced binary).
-        for pkg in [
-            "ros-kilted-rcl",
-            "ros-kilted-rcl-action",
-            "ros-kilted-action-msgs",
-            "ros-kilted-builtin-interfaces",
-            "ros-kilted-example-interfaces",
-            "ros-kilted-rcl-interfaces",
-            "ros-kilted-rosgraph-msgs",
-            "ros-kilted-test-msgs",
-            "ros-kilted-unique-identifier-msgs",
-        ] {
-            assert!(host.iter().any(|s| s == pkg), "missing in host: {pkg}");
-            assert!(run.iter().any(|s| s == pkg), "missing in run: {pkg}");
+    fn named(prefix: &str, packages: &[&str]) -> Vec<String> {
+        packages.iter().map(|p| format!("{prefix}{p}")).collect()
+    }
+
+    fn assert_contains_all(actual: &[String], expected: &[String], table: &str) {
+        for name in expected {
+            assert!(actual.contains(name), "missing in {table}: {name}");
+        }
+    }
+
+    const CARGO_PACKAGES: [&str; 9] = [
+        "rcl",
+        "rcl-action",
+        "action-msgs",
+        "builtin-interfaces",
+        "example-interfaces",
+        "rcl-interfaces",
+        "rosgraph-msgs",
+        "test-msgs",
+        "unique-identifier-msgs",
+    ];
+    const IDL_GENERATORS: [&str; 4] = [
+        "rosidl-default-generators",
+        "rosidl-generator-pydantic",
+        "rosidl-generator-mypy",
+        "rosidl-generator-rs",
+    ];
+    const IDL_RUNTIMES: [&str; 2] = ["rosidl-default-runtime", "rosidl-runtime-rs"];
+
+    #[tokio::test]
+    async fn generate_ament_cargo_injects_rust_and_cargo_ament_build() {
+        for (distro, prefix) in [("kilted", "ros-kilted-"), ("lyrical", "ros2-")] {
+            let (build, host, run) = injected_requirements(RosBuildType::AmentCargo, distro).await;
+
+            assert!(build.contains(&"rust".to_string()), "{distro}");
+            assert_contains_all(&build, &named(prefix, &["cargo-ament-build"]), "build");
+            let libs = named(prefix, &CARGO_PACKAGES);
+            assert_contains_all(&host, &libs, "host");
+            assert_contains_all(&run, &libs, "run");
         }
     }
 
     #[tokio::test]
     async fn generate_ament_idl_injects_generators() {
-        let cfg = cfg_pixi_native(RosBuildType::AmentIdl);
-        let model = model_with_deps(&["ros-kilted-geometry-msgs"], &["ros-kilted-geometry-msgs"]);
-        let recipe = generate(
-            &model,
-            &cfg,
-            PathBuf::from("/tmp/fake"),
-            rattler_conda_types::Subdir::Linux64,
-            vec![],
-            MutexPin::Unpinned,
-        )
-        .await
-        .unwrap();
+        for (distro, prefix) in [("kilted", "ros-kilted-"), ("lyrical", "ros2-")] {
+            let (build, host, run) = injected_requirements(RosBuildType::AmentIdl, distro).await;
 
-        let (_, host, run) = host_run_concrete(&recipe.recipe);
-        for generator in [
-            "ros-kilted-rosidl-default-generators",
-            "ros-kilted-rosidl-generator-pydantic",
-            "ros-kilted-rosidl-generator-mypy",
-            "ros-kilted-rosidl-generator-rs",
-        ] {
-            assert!(
-                host.iter().any(|s| s == generator),
-                "missing in host: {generator}"
-            );
+            assert_contains_all(&host, &named(prefix, &IDL_GENERATORS), "host");
+            let runtimes = named(prefix, &IDL_RUNTIMES);
+            assert_contains_all(&host, &runtimes, "host");
+            assert_contains_all(&run, &runtimes, "run");
+            assert!(!build.iter().any(|s| s.contains("cargo-ament-build")));
         }
-        for runtime in [
-            "ros-kilted-rosidl-default-runtime",
-            "ros-kilted-rosidl-runtime-rs",
-        ] {
-            assert!(
-                host.iter().any(|s| s == runtime),
-                "missing in host: {runtime}"
-            );
-            assert!(
-                run.iter().any(|s| s == runtime),
-                "missing in run: {runtime}"
-            );
+    }
+
+    #[tokio::test]
+    async fn lyrical_injects_no_distro_prefixed_names() {
+        for build_type in [RosBuildType::AmentIdl, RosBuildType::AmentCargo] {
+            let (build, host, run) = injected_requirements(build_type, "lyrical").await;
+
+            let prefixed: Vec<_> = [build, host, run]
+                .concat()
+                .into_iter()
+                .filter(|s| s.starts_with("ros-"))
+                .collect();
+            assert!(prefixed.is_empty(), "{build_type:?}: {prefixed:?}");
         }
     }
 
