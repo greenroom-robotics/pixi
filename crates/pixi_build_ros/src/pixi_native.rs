@@ -1364,6 +1364,7 @@ mod tests {
             - pkg-config
             - ros2-ros-workspace
             - ros2-distro-mutex * lyrical_*
+            - gr-ros-pins * lyrical_*
           run:
             - ros2-rclcpp
             - ros2-ros-workspace

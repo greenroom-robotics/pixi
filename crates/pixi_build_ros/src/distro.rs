@@ -98,6 +98,11 @@ impl InjectedNames {
             Scheme::DistroPrefixed(distro) => format!("ros-{distro}-{name}"),
         }
     }
+
+    /// Whether a `gr-ros-pins` package is published for the distribution.
+    pub fn has_pins_package(&self) -> bool {
+        matches!(self.0, Scheme::Neutral)
+    }
 }
 
 impl From<Ros2Distro> for InjectedNames {
