@@ -2,7 +2,8 @@
 //!
 //! The mutex version is never chosen here. A build pinned to a cohort names it
 //! with the `ros2_distro_mutex` variant; any other build takes the version the
-//! solve picks, and its host solve also requires the distro's pins package.
+//! solve picks. Where the distro has a pins package, that build's host solve
+//! also requires it.
 
 use std::collections::HashSet;
 
@@ -34,7 +35,7 @@ impl MutexPin {
     }
 
     /// Requires the distro's mutex in host and run, requires the distro's pins
-    /// package in host when unpinned, and names the build
+    /// package in host when unpinned and the distro has one, and names the build
     /// `<distro>_h<hash>_<build_number>`.
     pub fn apply_to(self, distro: &Distro, recipe: &mut SingleOutputRecipe) -> miette::Result<()> {
         let spec = Item::Value(self.mutex_spec(distro)?);
@@ -61,8 +62,10 @@ impl MutexPin {
 
     fn pins_spec<T>(self, distro: &Distro) -> miette::Result<Option<Value<T>>> {
         match self {
-            Self::Unpinned => template(format!("{PINS_PACKAGE} * {}_*", distro.name)).map(Some),
-            Self::Cohort => Ok(None),
+            Self::Unpinned if distro.injected_names().has_pins_package() => {
+                template(format!("{PINS_PACKAGE} * {}_*", distro.name)).map(Some)
+            }
+            Self::Unpinned | Self::Cohort => Ok(None),
         }
     }
 }
@@ -190,8 +193,12 @@ mod tests {
         })
     }
 
+    fn pixi_native(distro: &str) -> serde_json::Value {
+        json!({ "distro": distro, "build-type": "ament_cmake" })
+    }
+
     fn pixi_native_kilted() -> serde_json::Value {
-        json!({ "distro": "kilted", "build-type": "ament_cmake" })
+        pixi_native("kilted")
     }
 
     fn package_xml_source() -> tempfile::TempDir {
@@ -245,31 +252,40 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_build_without_variant_requires_its_distro_pins_in_host_only() {
+    async fn test_unpinned_lyrical_build_requires_pins_in_host_only() {
+        let source = tempfile::tempdir().unwrap();
+        let output = conda_output(source.path(), pixi_native("lyrical"), None).await;
+        insta::assert_yaml_snapshot!(pins_view(&output), @r#"
+        host:
+          - gr-ros-pins * lyrical_*
+        run: []
+        "#);
+    }
+
+    #[tokio::test]
+    async fn test_unpinned_kilted_build_requires_no_pins() {
         let source = tempfile::tempdir().unwrap();
         let output = conda_output(source.path(), pixi_native_kilted(), None).await;
         insta::assert_yaml_snapshot!(pins_view(&output), @r#"
-        host:
-          - gr-ros-pins * kilted_*
+        host: []
         run: []
         "#);
     }
 
     #[tokio::test]
-    async fn test_package_xml_build_without_variant_requires_its_distro_pins() {
+    async fn test_unpinned_package_xml_build_requires_no_pins() {
         let source = package_xml_source();
         let output = conda_output(source.path(), json!({ "distro": "jazzy" }), None).await;
         insta::assert_yaml_snapshot!(pins_view(&output), @r#"
-        host:
-          - gr-ros-pins * jazzy_*
+        host: []
         run: []
         "#);
     }
 
     #[tokio::test]
-    async fn test_build_with_variant_requires_no_pins() {
+    async fn test_cohort_pinned_build_requires_no_pins() {
         let source = tempfile::tempdir().unwrap();
-        let output = conda_output(source.path(), pixi_native_kilted(), Some("0.18")).await;
+        let output = conda_output(source.path(), pixi_native("lyrical"), Some("0.18")).await;
         insta::assert_yaml_snapshot!(pins_view(&output), @r#"
         host: []
         run: []

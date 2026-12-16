@@ -1295,7 +1295,6 @@ mod tests {
             - pkg-config
             - ros2-ros-workspace
             - ros2-distro-mutex * kilted_*
-            - gr-ros-pins * kilted_*
           run:
             - ros2-rclcpp
             - ros2-ros-workspace
