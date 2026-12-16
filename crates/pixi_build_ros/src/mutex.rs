@@ -2,7 +2,7 @@
 //!
 //! The mutex version is never chosen here. A build pinned to a cohort names it
 //! with the `ros2_distro_mutex` variant; any other build takes the version the
-//! solve picks.
+//! solve picks, and its host solve also requires the distro's pins package.
 
 use std::collections::HashSet;
 
@@ -13,6 +13,7 @@ use rattler_build_types::NormalizedKey;
 use crate::distro::Distro;
 
 const VARIANT_KEY: &str = "ros2_distro_mutex";
+const PINS_PACKAGE: &str = "gr-ros-pins";
 
 /// The distro-mutex versions a build accepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,12 +33,16 @@ impl MutexPin {
         }
     }
 
-    /// Requires the distro's mutex in host and run, and names the build
+    /// Requires the distro's mutex in host and run, requires the distro's pins
+    /// package in host when unpinned, and names the build
     /// `<distro>_h<hash>_<build_number>`.
     pub fn apply_to(self, distro: &Distro, recipe: &mut SingleOutputRecipe) -> miette::Result<()> {
         let spec = Item::Value(self.mutex_spec(distro)?);
         recipe.requirements.host.push(spec.clone());
         recipe.requirements.run.push(spec);
+        if let Some(pins) = self.pins_spec(distro)? {
+            recipe.requirements.host.push(Item::Value(pins));
+        }
         recipe.build.string = Some(build_string(distro)?);
         Ok(())
     }
@@ -52,6 +57,13 @@ impl MutexPin {
             distro.version.mutex_package_name(),
             distro.name
         ))
+    }
+
+    fn pins_spec<T>(self, distro: &Distro) -> miette::Result<Option<Value<T>>> {
+        match self {
+            Self::Unpinned => template(format!("{PINS_PACKAGE} * {}_*", distro.name)).map(Some),
+            Self::Cohort => Ok(None),
+        }
     }
 }
 
@@ -133,26 +145,30 @@ mod tests {
             .remove(0)
     }
 
+    /// The `name version build` of each dependency whose name `is_wanted`.
+    fn spec_lines(
+        dependencies: &CondaOutputDependencies,
+        is_wanted: impl Fn(&str) -> bool,
+    ) -> Vec<String> {
+        dependencies
+            .depends
+            .iter()
+            .filter_map(|dependency| match &dependency.spec {
+                PackageSpec::Binary(spec) if is_wanted(dependency.name.as_str()) => Some(format!(
+                    "{} {} {}",
+                    dependency.name.as_str(),
+                    spec.version.as_ref().unwrap(),
+                    spec.build.as_ref().unwrap()
+                )),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The build string (hash masked), mutex variant and mutex specs of an output.
     fn mutex_view(output: &CondaOutput) -> serde_json::Value {
         let mutex_specs = |dependencies: &CondaOutputDependencies| {
-            dependencies
-                .depends
-                .iter()
-                .filter_map(|dependency| match &dependency.spec {
-                    PackageSpec::Binary(spec)
-                        if dependency.name.as_str().ends_with("distro-mutex") =>
-                    {
-                        Some(format!(
-                            "{} {} {}",
-                            dependency.name.as_str(),
-                            spec.version.as_ref().unwrap(),
-                            spec.build.as_ref().unwrap()
-                        ))
-                    }
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
+            spec_lines(dependencies, |name| name.ends_with("distro-mutex"))
         };
         let hash = regex::Regex::new(r"_h[0-9a-f]{7}_").unwrap();
         json!({
@@ -160,6 +176,17 @@ mod tests {
             "variant": output.metadata.variant.get(VARIANT_KEY).map(ToString::to_string),
             "host": mutex_specs(output.host_dependencies.as_ref().unwrap()),
             "run": mutex_specs(&output.run_dependencies),
+        })
+    }
+
+    /// The pins specs in the host and run dependencies of an output.
+    fn pins_view(output: &CondaOutput) -> serde_json::Value {
+        let pins_specs = |dependencies: &CondaOutputDependencies| {
+            spec_lines(dependencies, |name| name == PINS_PACKAGE)
+        };
+        json!({
+            "host": pins_specs(output.host_dependencies.as_ref().unwrap()),
+            "run": pins_specs(&output.run_dependencies),
         })
     }
 
@@ -214,6 +241,38 @@ mod tests {
           - ros2-distro-mutex 0.17.* jazzy_*
         run:
           - ros2-distro-mutex 0.17.* jazzy_*
+        "#);
+    }
+
+    #[tokio::test]
+    async fn test_build_without_variant_requires_its_distro_pins_in_host_only() {
+        let source = tempfile::tempdir().unwrap();
+        let output = conda_output(source.path(), pixi_native_kilted(), None).await;
+        insta::assert_yaml_snapshot!(pins_view(&output), @r#"
+        host:
+          - gr-ros-pins * kilted_*
+        run: []
+        "#);
+    }
+
+    #[tokio::test]
+    async fn test_package_xml_build_without_variant_requires_its_distro_pins() {
+        let source = package_xml_source();
+        let output = conda_output(source.path(), json!({ "distro": "jazzy" }), None).await;
+        insta::assert_yaml_snapshot!(pins_view(&output), @r#"
+        host:
+          - gr-ros-pins * jazzy_*
+        run: []
+        "#);
+    }
+
+    #[tokio::test]
+    async fn test_build_with_variant_requires_no_pins() {
+        let source = tempfile::tempdir().unwrap();
+        let output = conda_output(source.path(), pixi_native_kilted(), Some("0.18")).await;
+        insta::assert_yaml_snapshot!(pins_view(&output), @r#"
+        host: []
+        run: []
         "#);
     }
 }

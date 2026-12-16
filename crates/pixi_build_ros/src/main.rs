@@ -721,6 +721,7 @@ mod tests {
           - pkg-config
           - setuptools
           - ros2-distro-mutex * jazzy_*
+          - gr-ros-pins * jazzy_*
         run:
           - ros-jazzy-example-interfaces
           - ros-jazzy-launch-ros

@@ -78,6 +78,7 @@ requirements:
     - pkg-config
     - setuptools
     - ros-distro-mutex * noetic_*
+    - gr-ros-pins * noetic_*
   run:
     - rich >=10.0
     - ros-noetic-ros-package <=2.0.0
